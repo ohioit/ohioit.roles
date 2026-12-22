@@ -2,6 +2,19 @@
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: [":semanticCommits", "github>ohioit/renovate-presets#2.1.0"],
   packageRules: [
+    {
+      matchManagers: ["!ansible-galaxy"],
+      semanticCommitType: "chore",
+      // Empty, so Renovate rebuilds the prefix from type and scope rather
+      // than using the preset's `{{semanticCommitType}}(...)!:`.
+      commitMessagePrefix: "",
+      description: "Dependency updates here are tooling: never release-triggering."
+    },
+    {
+      matchManagers: ["github-actions"],
+      semanticCommitType: "ci",
+      description: "Keep the preset's ci type for actions after the rule above."
+    },
     // Two rules on purpose. A packageRule that matches nothing is ignored
     // silently, so neither name is trusted alone. Keep both.
     {
