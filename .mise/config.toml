@@ -26,12 +26,6 @@ description = "Regenerate the generated options block in every role README"
 # drift, that check goes red, which is what it is for.
 run = "for role in roles/*/; do uv run aar-doc --output-mode inject --output-template tools/aar-doc-template.md.j2 \"$role\" markdown; done"
 
-[tasks.release]
-description = "Collect the changelog fragments for the version in galaxy.yml"
-# Reads the version from galaxy.yml, writes CHANGELOG.md and
-# changelogs/changelog.yaml, and removes the fragments it consumed.
-run = "uv run antsibull-changelog release"
-
 [tasks.lint]
 description = "Everything lint.yml runs, except the Molecule scenarios"
 run = [
@@ -44,7 +38,3 @@ run = [
 [tasks.test]
 description = "Run the tests for the repo's own tooling"
 run = "uv run pytest"
-
-[tasks.changelog]
-description = "Lint the changelog fragments on this branch"
-run = "uv run antsibull-changelog lint"

@@ -23,8 +23,6 @@ need to install anything for it.
 | `mise run lint` | ansible-lint, yamllint, antsibull-docs lint, defaults-vs-spec |
 | `mise run docs` | Regenerate the options block in every role README |
 | `mise run molecule <role> [platform] [--lane 2.16\|current]` | Run a role's scenario |
-| `mise run changelog` | Lint the changelog fragments on your branch |
-| `mise run release` | Collect the fragments into the changelog (maintainers) |
 
 ## Running the role tests
 
@@ -63,65 +61,96 @@ devcontainer is for editing, linting and docs.
 
 ## Pull requests
 
-**Title.** Conventional Commits, checked by CI. The title is what decides the
-next version, so it is not decoration:
+**One change per pull request.** Keep each pull request to a single change
+where you can. It is squash-merged into one commit, and that commit is one line
+in the changelog, so two unrelated changes in one pull request read as one.
 
-| Type | Effect on the version |
-| --- | --- |
-| `feat` | patch before 1.0, minor after |
-| `fix`, `perf`, `revert` | patch |
-| `!` or a `BREAKING CHANGE:` footer | minor before 1.0, major after |
-| `docs`, `chore`, `ci`, `test`, `build`, `refactor`, `style` | no release |
+**Title.** Conventional Commits, checked by CI. The title is the commit message
+and the changelog entry, and its type decides the next version, so write it for
+someone reading the release notes:
+
+| Type | Effect on the version | In the changelog |
+| --- | --- | --- |
+| `feat` | patch before 1.0, minor after | Features |
+| `fix` | patch | Bug Fixes |
+| `perf` | patch | Performance Improvements |
+| `revert` | patch | Reverts |
+| `docs`, `chore`, `ci`, `test`, `build`, `refactor`, `style` | no release | hidden |
+| `!` after the type, as in `feat!:` or `fix(firewall)!:` | minor before 1.0, major after | Breaking Changes |
 
 Scope is optional. When a change touches one role, the scope is the role name:
 `fix(firewall): stop pruning ssh when a rule renames it`.
 
-**Changelog fragment.** Any change that moves the version needs one, under
-`changelogs/fragments/<short-slug>.yml`:
+Only the title is used. The pull request description never reaches the commit,
+so a `BREAKING CHANGE:` footer in it does nothing: mark a breaking change with
+`!` in the title.
 
-```yaml
-bugfixes:
-  - firewall - stop pruning ssh when a rule renames the service.
+A pull request that changes role code under a title type that does not release
+gets an advisory warning. It never blocks the merge. A refactor really might not
+need a release, but a fix titled `chore:` would ship unannounced.
+
+Renovate's pull requests are typed `chore` or `ci`, because nothing they update
+reaches a user. They never cut a release on their own.
+
+**Listing more than one change (optional).** If a pull request really does
+contain several user-facing changes, list each one in its description between
+these markers, and they replace the title in the changelog:
+
+```text
+BEGIN_COMMIT_OVERRIDE
+feat(firewall): support rich rules in the public zone
+
+fix(firewall): stop pruning ssh when a rule renames it
+END_COMMIT_OVERRIDE
 ```
 
-Role entries name the role first, as in `firewall - stop pruning ssh`. A
-maintainer can waive the requirement with
-the `skip-changelog` label. Fragments are linted whether or not they are
-required, so a `docs:` pull request that adds one still gets it checked.
+Each entry follows the same title rules, separated by a blank line. Put a
+breaking (`!`) entry first: release-please starts a new entry only at a type
+without `!`. Without the block, the title is used, which is right for almost
+every pull request.
 
 **Checks.** Four required: `Lint Result`, `Sanity Result`, `Molecule Result`,
 `PR Meta Result`. Each is a Result Job summarising a whole workflow, so the red X
 is on the summary and the detail is in the job behind it.
 
 On a pull request, Molecule runs only the roles you touched. Changing shared test
-plumbing, `galaxy.yml` or either lane's lock file runs everything.
+plumbing, `galaxy.yml` or either lane's lock file runs everything. The Release PR
+changes `galaxy.yml`, so it always runs everything.
 
 If role docs are out of date, the `docs-current` check fails and tells you to
 run `mise run docs` and commit the result.
 
 ## Cutting a release
 
-Three steps, all ordinary git.
+[release-please](https://github.com/googleapis/release-please) keeps a standing
+Release PR, titled `chore(release): X.Y.Z`. On every merge to `main` that would
+release, it updates that pull request with the next version in `galaxy.yml` and
+the new entry at the top of `CHANGELOG.md`.
 
-1. Edit `version:` in `galaxy.yml` to the new version.
-2. Run `mise run release`. It collects the changelog fragments into
-   `CHANGELOG.md` and deletes them.
-3. Commit both on a branch, push, and open a pull request titled
-   `chore(release): X.Y.Z`.
+To release, review and merge the Release PR like any other pull request. That
+tags the version, publishes a GitHub Release with the changelog entry as its
+notes, and attaches the collection tarball. Publishing to Galaxy is a separate,
+manual run of the `Publish to Galaxy` workflow with that tag.
 
-Merging it tags the version and publishes a GitHub Release with the collection
-tarball attached. Nothing else is needed.
+The version comes from the titles merged since the last release, using the table
+above. Before 1.0, breaking changes bump only the minor version, so reaching
+`1.0.0` stays a deliberate decision rather than something a rename does by
+accident. To choose a version yourself, such as `1.0.0`, add a `Release-As:`
+footer to an override block in any pull request:
 
-Choose the version yourself, by what changed since the last release:
+```text
+BEGIN_COMMIT_OVERRIDE
+feat: declare the collection stable
 
-| Since the last release | New version |
-| --- | --- |
-| Bug fixes only | patch — `0.1.0` to `0.1.1` |
-| New features | patch before 1.0, minor after |
-| Breaking changes | minor before 1.0, major after |
+Release-As: 1.0.0
+END_COMMIT_OVERRIDE
+```
 
-Before 1.0, breaking changes only bump the minor, so reaching `1.0.0` stays a
-deliberate decision rather than something a rename does by accident.
+Do not edit the Release PR by hand: release-please rewrites it. To correct an
+entry after its pull request has merged, add or edit a `BEGIN_COMMIT_OVERRIDE`
+block in that pull request's description. Editing the title does nothing by then,
+because the commit already exists. The Release PR picks up the correction the
+next time `Release` runs: on the next merge to `main`, or start it by hand.
 
 ## Where decisions live
 

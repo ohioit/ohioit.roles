@@ -118,10 +118,9 @@ PLATFORM_NAME_ALIASES = {"el": "el"}
 FANOUT_PATTERNS: tuple[str, ...] = (
     "galaxy.yml",
     "CHANGELOG.md",
-    "changelogs/**",
     "pyproject.toml",
     "uv.lock",
-    ".mise.toml",
+    ".mise/**",
     "lanes/**",
     "tools/**",
     ".github/workflows/molecule.yml",

@@ -63,7 +63,7 @@ Open an issue at <https://github.com/ohioit/ohioit.roles/issues>.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, how to run the
 tests, and what a pull request needs to pass. In short: a Conventional Commit
-title, a changelog fragment when the change is user-facing, and green checks.
+title, which becomes its changelog entry, and green checks.
 
 Repository settings that a maintainer applies by hand are recorded in
 [`docs/github-repo-settings.md`](docs/github-repo-settings.md).
