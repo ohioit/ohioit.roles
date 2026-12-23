@@ -27,7 +27,9 @@ fail.
 ## Merge settings
 
 - [ ] **Allow squash merging only.** Turn off merge commits and rebase merging.
-- [ ] **Squash merge commit message: "Pull request title".**
+      The `main` ruleset already enforces squash, so this only stops the merge
+      button offering methods the ruleset would refuse.
+- [x] **Squash merge commit message: "Pull request title".**
 
   > Both are load-bearing. release-please reads each commit on `main` as one
   > Conventional Commit: its subject picks the version and becomes the changelog
@@ -36,26 +38,53 @@ fail.
   > a stray `BREAKING CHANGE:` from upstream release notes that Renovate quotes.
   > `BEGIN_COMMIT_OVERRIDE` also works only with squash merges.
 
-- [ ] Automatically delete head branches after merge. (Optional, just tidy.)
+- [x] Automatically delete head branches after merge. (Optional, just tidy.)
 
-## The `main` ruleset
+## Rulesets
 
-- [ ] Require a pull request before merging.
-    - [ ] **1 approval.**
-    - [ ] Require review from Code Owners (`.github/CODEOWNERS`).
-    - [ ] Dismiss stale approvals when new commits are pushed.
-    - [ ] Require conversation resolution before merging.
-- [ ] Require status checks to pass — exactly these four, and no others:
+Two rulesets target the default branch, and GitHub applies both. They are split
+because a bypass skips **every** rule in its ruleset: one combined ruleset with
+an admin bypass would let an admin merge past a red check, not just without a
+review. Keeping the checks in a ruleset nobody can bypass means the only thing
+an admin can skip is the peer review.
+
+### `main` — the gate nobody bypasses
+
+- [x] Require a pull request before merging, with **0 approvals** here.
+    - [x] Allowed merge methods: **squash** only.
+- [x] Require status checks to pass — exactly these four, and no others, from
+      GitHub Actions:
     - `Lint Result`
     - `Sanity Result`
     - `Molecule Result`
     - `PR Meta Result`
-- [ ] Require linear history.
-- [ ] Block force pushes.
-- [ ] Restrict deletions.
-- [ ] **Empty bypass list.** The release bot pushes to its Release PR branch,
+- [x] Block force pushes.
+- [x] Restrict deletions.
+- [x] **Empty bypass list.** The release bot pushes to its Release PR branch,
       never to `main`; the Release PR merges through the normal path like
       anything else.
+
+Requiring a pull request here, with no approvals, means nobody pushes straight
+to `main`, even with the bypass below. Squash-only gives a linear history, so
+"Require linear history" is not set separately.
+
+### `main-reviews` — peer review, which repository admins may bypass
+
+- [x] Require a pull request before merging.
+    - [x] **1 approval.**
+    - [x] Require review from Code Owners (`.github/CODEOWNERS`).
+    - [x] Dismiss stale approvals when new commits are pushed.
+    - [x] Require approval of the most recent reviewable push, so whoever
+          pushed last cannot approve their own push.
+    - [x] Require conversation resolution before merging.
+    - [x] Allowed merge methods: **squash** only.
+- [x] **Bypass list: the Repository admin role**, mode "Always". This lets an
+      admin merge their own pull request without a teammate's review. Use the
+      repository role, not "Organization admin": that one covers only org owners.
+
+GitHub combines the pull request rules from both rulesets and applies the
+stricter value of each setting, so everyone without the bypass still needs the
+approval.
 
 Deliberately **not** enabled:
 
@@ -66,7 +95,8 @@ Deliberately **not** enabled:
   merge volume makes it hurt.
 
 Consequence accepted: the Release PR and every Renovate pull request need a
-teammate's approval.
+teammate's approval, unless a repository admin bypasses `main-reviews`. A rebase
+or a Release PR update dismisses that approval.
 
 ## Why the required list is exactly four names
 
