@@ -7,7 +7,6 @@ ignore: |
   .venv/
   lanes/*/.venv/
   .ansible/
-  changelogs/changelog.yaml
 
 rules:
   # 80 is too narrow for a workflow: an action pinned to a digest is 40
@@ -16,13 +15,6 @@ rules:
   line-length:
     max: 140
     allow-non-breakable-words: true
-
-  # antsibull-changelog writes changelogs/config.yaml itself, with sequences at
-  # the parent's indentation. `consistent` accepts that without forcing us to
-  # reformat a generated file after every run.
-  indentation:
-    spaces: consistent
-    indent-sequences: consistent
 
   # `uses: owner/action@<sha> # v7` is the conventional way to write a digest pin
   # and keep the human-readable version next to it. Demanding two spaces there

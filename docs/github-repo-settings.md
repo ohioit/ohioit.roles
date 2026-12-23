@@ -13,15 +13,11 @@ admin actually clicks.
 Steps an agent cannot do. Until these are done, the checks that depend on them
 fail.
 
-> **No GitHub App is needed.** Releases are cut by a maintainer running
-> `mise run release`, which opens an ordinary pull request from their own
-> credentials. CI only tags and publishes after it merges, which the stock
-> `GITHUB_TOKEN` can do. See CONTRIBUTING.md for the three steps.
-
-- [ ] **Create the `skip-changelog` label.** Labels are created by hand; there is
-      no labels-as-code sync. The five labels `.github/labeler.yml` manages
-      (`actions`, `devcontainer`, `documentation`, `roles`, `firewall`) already
-      exist.
+- [x] **Install the release bot GitHub App** on this repository, and store its
+      credentials as the repository secrets `RELEASE_BOT_CLIENT_ID` and
+      `RELEASE_BOT_PRIVATE_KEY`. `release.yml` uses its token so that the Release
+      PR it opens runs the Required Checks. A pull request opened with the stock
+      `GITHUB_TOKEN` starts no workflows and could never merge.
 - [ ] **Create the `weekly-failure` label**, used by the weekly Molecule run's
       tracking issue.
 - [ ] **Create a dedicated Galaxy service account** that owns the `ohioit`
@@ -30,13 +26,15 @@ fail.
 
 ## Merge settings
 
-- [ ] **Allow squash merging only.** Turn off merge commits and rebase merging,
-      so `main` reads as one commit per pull request.
-- [ ] **Squash merge commit message: "Pull request title and description".**
+- [ ] **Allow squash merging only.** Turn off merge commits and rebase merging.
+- [ ] **Squash merge commit message: "Pull request title".**
 
-  > Both are readability preferences, not requirements. Nothing parses commit
-  > subjects to pick a version -- a person sets it in `galaxy.yml` when cutting
-  > the release -- so merge commits break nothing.
+  > Both are load-bearing. release-please reads each commit on `main` as one
+  > Conventional Commit: its subject picks the version and becomes the changelog
+  > entry. A merge commit's subject is `Merge pull request #N`, which it
+  > ignores. A commit body taken from the pull request description could carry
+  > a stray `BREAKING CHANGE:` from upstream release notes that Renovate quotes.
+  > `BEGIN_COMMIT_OVERRIDE` also works only with squash merges.
 
 - [ ] Automatically delete head branches after merge. (Optional, just tidy.)
 
@@ -55,8 +53,9 @@ fail.
 - [ ] Require linear history.
 - [ ] Block force pushes.
 - [ ] Restrict deletions.
-- [ ] **Empty bypass list.** The App pushes to pull request branches, never to
-      `main`; the release pull request merges through the normal path like anything else.
+- [ ] **Empty bypass list.** The release bot pushes to its Release PR branch,
+      never to `main`; the Release PR merges through the normal path like
+      anything else.
 
 Deliberately **not** enabled:
 
@@ -66,7 +65,7 @@ Deliberately **not** enabled:
   weekly Molecule run catch the rare semantic conflict. Revisit both together if
   merge volume makes it hurt.
 
-Consequence accepted: the release pull request and every Renovate pull request need a
+Consequence accepted: the Release PR and every Renovate pull request need a
 teammate's approval.
 
 ## Why the required list is exactly four names
@@ -87,6 +86,8 @@ Not required, on purpose:
 - There is no docs auto-commit. The docs *gate* is `docs-current` inside
   `Lint Result`, which needs no token; contributors run `mise run docs`.
 - `Release` — does not run on a pull request.
+- `Release type (advisory)` — a warning, never a failure, and already behind
+  `PR Meta Result`.
 
 ## Environments
 
@@ -95,13 +96,10 @@ Not required, on purpose:
 
 ## Cutting a release
 
-1. Set `version:` in `galaxy.yml`.
-2. `mise run release` — collects the changelog fragments.
-3. Commit both, push, open a pull request.
-
-Merging it tags the version and publishes the GitHub Release with the tarball.
-See CONTRIBUTING.md for how to choose the version. The first release is `0.1.0`;
-`1.0.0` stays a deliberate declaration of stability.
+Merge the Release PR that release-please keeps open. Merging it tags the
+version and publishes the GitHub Release with the tarball. See CONTRIBUTING.md.
+The first release is `0.1.0`; `1.0.0` stays a deliberate declaration of
+stability.
 
 ## Variables
 

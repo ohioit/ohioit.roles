@@ -73,11 +73,10 @@ def test_collection_wide_changes_run_every_role(repo):
     for path in (
         "galaxy.yml",
         "CHANGELOG.md",
-        "changelogs/fragments/x.yml",
         "lanes/core-2.16/uv.lock",
         "uv.lock",
         "pyproject.toml",
-        ".mise.toml",
+        ".mise/config.toml",
         "tools/molecule_plan.py",
         ".github/workflows/molecule.yml",
         "extensions/molecule/create.yml",
@@ -89,9 +88,9 @@ def test_collection_wide_changes_run_every_role(repo):
 
 def test_the_release_pull_request_fans_out_without_knowing_its_branch_name(repo):
     repo.add_role("motd")
-    # `mise run release` rewrites exactly these, and nothing about the branch
-    # name is relied on.
-    plan = repo.plan(changed=["galaxy.yml", "CHANGELOG.md"])
+    # release-please's Release PR rewrites exactly these, and nothing about the
+    # branch name is relied on.
+    plan = repo.plan(changed=["galaxy.yml", "CHANGELOG.md", ".release-please-manifest.json"])
 
     assert plan["roles"] == ["firewall", "motd"]
 

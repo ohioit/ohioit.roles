@@ -46,7 +46,6 @@ __pypackages__/
 *$py.class
 *eggs/
 *env.bak/
-/changelogs/.plugin-cache.yaml
 /site
 /tests/output/
 ansible*.log.*

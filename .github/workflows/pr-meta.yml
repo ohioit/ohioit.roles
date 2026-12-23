@@ -1,7 +1,7 @@
 ---
-# Checks on the pull request itself rather than on its contents: the title that
-# the release tooling will read, and the changelog fragment that
-# antsibull-changelog will collect.
+# Checks on the pull request itself rather than on its contents. The title is
+# what release-please reads: squash-merged, it becomes the commit subject that
+# decides the next version and becomes the changelog line.
 name: PR Meta
 
 on:
@@ -13,9 +13,6 @@ on:
       # Without `edited`, fixing a rejected title never clears the check and the
       # contributor has to push an empty commit to re-run it.
       - edited
-      # Without these, applying skip-changelog does not clear the fragment check.
-      - labeled
-      - unlabeled
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -30,10 +27,9 @@ jobs:
     name: PR title
     runs-on: ubuntu-latest
     steps:
-      # Conventional Commits are what make the history readable and tell a
-      # reviewer whether a change is user-facing. The type also decides whether
-      # a changelog fragment is required, below. It does not pick the version:
-      # a person does that when cutting the release, per CONTRIBUTING.md.
+      # The type decides whether the pull request releases and how big the bump
+      # is (CONTRIBUTING.md has the table), and `!` marks it breaking. The
+      # commit body is not read: squash merges use the title alone.
       - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -54,57 +50,40 @@ jobs:
           # is a convention, not a requirement.
           requireScope: false
 
-  changelog-fragment:
-    name: Changelog fragment
+  release-type:
+    # Advisory: it never fails, so a deliberate `docs:` or `refactor:` on a role
+    # stays mergeable. It catches the role fix titled `chore:` that would
+    # otherwise ship unnoticed in someone else's release.
+    name: Release type (advisory)
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            pyproject.toml
-      - run: uv sync --frozen
-
-      - name: Check for a fragment on release-triggering changes
+      - name: Warn when role code changes under a non-releasing title
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          SKIP: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
 
-          added=$(git diff --name-only --diff-filter=A \
-            "origin/${{ github.base_ref }}"...HEAD \
-            -- changelogs/fragments/ | grep -v '\.keep$' || true)
-
-          # Release-triggering types, matching the bump rules in
-          # CONTRIBUTING.md.
-          releasing=false
-          if printf '%s' "$PR_TITLE" | grep -qE '^(feat|fix|perf|revert)(\([^)]*\))?!?:'; then
-            releasing=true
-          fi
-          if printf '%s' "$PR_TITLE" | grep -qE '^[a-z]+(\([^)]*\))?!:'; then
-            releasing=true
-          fi
-          if printf '%s' "$PR_BODY" | grep -q 'BREAKING CHANGE:'; then
-            releasing=true
+          if grep -qE '^(feat|fix|perf|revert)(\([^)]*\))?!?:|^[a-z]+(\([^)]*\))?!:' <<<"$PR_TITLE"; then
+            exit 0
           fi
 
-          if [ "$releasing" = true ] && [ "$SKIP" != "true" ] && [ -z "$added" ]; then
-            echo "::error::This pull request changes the collection's version, so it needs a changelog fragment."
-            echo "Add one under changelogs/fragments/<short-slug>.yml, or apply the skip-changelog label."
-            exit 1
-          fi
+          # Role READMEs are docs, so a `docs:` title fits them.
+          changed=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only \
+            | grep -E '^roles/' | grep -vE '^roles/[^/]+/README\.md$' || true)
 
-          # Lint whatever fragments are present regardless of the PR type, so a
-          # docs: pull request that adds one still gets it checked. Presence is
-          # required only for release-triggering types; validity always.
-          if [ -n "$(ls -A changelogs/fragments/*.yml 2>/dev/null || true)" ]; then
-            uv run antsibull-changelog lint
+          if [ -n "$changed" ]; then
+            msg="This changes role code, but its title type does not release it."
+            msg="$msg If users should see this change, use feat:, fix:, perf: or revert:."
+            echo "::warning title=Role change with a non-releasing title::$msg"
+            {
+              echo "$msg"
+              echo
+              while IFS= read -r file; do printf -- '- %s\n' "$file"; done <<<"$changed"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
   result:
@@ -114,7 +93,7 @@ jobs:
     if: always()
     needs:
       - pr-title
-      - changelog-fragment
+      - release-type
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0

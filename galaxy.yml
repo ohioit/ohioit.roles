@@ -3,7 +3,8 @@
 
 namespace: ohioit
 name: roles
-version: 0.0.0
+# Set by the Release PR. Do not edit by hand.
+version: 0.0.0 # x-release-please-version
 readme: README.md
 authors:
   - Kyle Barstow <barstown@ohio.edu> (https://github.com/barstown)
@@ -53,13 +54,15 @@ build_ignore:
   - .github
   - .gitignore
   - .markdownlint.jsonc
-  - .mise.toml
+  - .mise
   - .prettierrc.json5
   - .renovaterc.json5
   - .vscode
   - .yamllint.yml
   - .ansible-lint
   - .ansible-lint-ignore
+  - .release-please-manifest.json
+  - release-please-config.json
 
   # Build, test and release tooling
   - codecov.yml
@@ -72,6 +75,7 @@ build_ignore:
 
   # Local artifacts. Not in git, but the build walks the working tree.
   - .ansible
+  - .mypy_cache
   - .pytest_cache
   - .ruff_cache
   - .venv
@@ -85,4 +89,3 @@ build_ignore:
   - docs/agents
   - docs/github-repo-settings.md
   - docs/role-readme-skeleton.md
-  - changelogs/.plugin-cache.yaml

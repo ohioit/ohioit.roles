@@ -1,78 +1,86 @@
 ---
-# Tags and publishes a release once its pull request is merged.
+# Keeps the Release PR current, and cuts the release when it merges.
 #
-# A person does the first half by hand, in three steps (see CONTRIBUTING.md):
-# bump `version:` in galaxy.yml, run `mise run release` to collect the changelog
-# fragments, and open a pull request like any other change. Because a person
-# pushes that branch, every required check runs on it.
+# On every push to main, release-please reads the Conventional Commit subjects
+# since the last release and opens or updates the Release PR: the next version
+# in galaxy.yml and its entry in CHANGELOG.md. Merging that pull request makes
+# the same run tag the version and publish the GitHub Release, and the job
+# below then attaches the collection tarball. See CONTRIBUTING.md.
 #
-# This workflow then does the rest. It pushes no commits and opens no pull
-# requests, so the stock GITHUB_TOKEN is enough -- that token can create tags and
-# releases, it just cannot push a commit in a way that starts workflows, which is
-# what would otherwise force a GitHub App.
+# It runs on the release bot's App token, not GITHUB_TOKEN: a pull request
+# opened with GITHUB_TOKEN starts no workflows, so the Release PR would never
+# get the Required Checks it needs to merge.
 name: Release
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+# One run at a time, and a running one is never cancelled: that could leave a
+# release without its tarball. A queued run may be superseded by a newer one,
+# which is safe: release-please finds a merged, untagged Release PR on any run.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  release:
-    name: Release
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Generate token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Release Please
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  tarball:
+    name: Attach tarball
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-
-      - name: Should we release?
-        id: check
-        run: |
-          set -euo pipefail
-          version="$(grep -m1 '^version:' galaxy.yml | cut -d: -f2 | tr -d ' "')"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-          # The tag is the guard, not the commit message. That makes this job
-          # idempotent: every push to main runs it, and only the one that
-          # introduces a new version finds no tag and goes ahead.
-          if [ "$version" = "0.0.0" ] || git rev-parse "refs/tags/$version" >/dev/null 2>&1; then
-            echo "Nothing to release ($version)."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Releasing $version."
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          fi
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.check.outputs.release == 'true'
         with:
           enable-cache: true
           cache-dependency-glob: |
             uv.lock
             pyproject.toml
 
-      - name: Build the collection
-        if: steps.check.outputs.release == 'true'
+      # Built from the tag with the ansible-core this repository pins, the same
+      # way publish-galaxy.yml builds what it uploads.
+      - name: Build and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           uv sync --frozen
           uv run ansible-galaxy collection build --output-path dist --force
-
-      # generate_release_notes lets GitHub list the merged pull requests, rather
-      # than us maintaining a parser to pull one version's section out of
-      # CHANGELOG.md. That file stays the curated record, added by the release
-      # commit this tag points at.
-      - name: Tag and publish
-        if: steps.check.outputs.release == 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          tag_name: ${{ steps.check.outputs.version }}
-          name: ${{ steps.check.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          files: dist/*.tar.gz
+          gh release upload "$TAG" dist/*.tar.gz --clobber
