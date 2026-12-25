@@ -4,7 +4,7 @@
 namespace: ohioit
 name: roles
 # Set by the Release PR. Do not edit by hand.
-version: 0.0.0 # x-release-please-version
+version: 0.1.0 # x-release-please-version
 readme: README.md
 authors:
   - Kyle Barstow <barstown@ohio.edu> (https://github.com/barstown)
